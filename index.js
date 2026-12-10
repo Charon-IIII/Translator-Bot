@@ -99,6 +99,37 @@ async function translate(text, sourceLanguage = null) {
     return value;
 }
 
+function getTranslationErrorMessage(error) {
+    const discordCode = Number(error?.rawError?.code ?? error?.code);
+    const status = Number(error?.status ?? error?.response?.status);
+
+    if (discordCode === 50001) {
+        return "I can't access that message or channel. Check my View Channel and Read Message History permissions.";
+    }
+
+    if (discordCode === 50013) {
+        return "I don't have permission to create or use a webhook in this channel. Check my Manage Webhooks permission.";
+    }
+
+    if (discordCode === 10008) {
+        return "I couldn't find the message you replied to. It may have been deleted.";
+    }
+
+    if (error?.name === "AuthorizationError" || status === 401) {
+        return "DeepL rejected the configured API key. Check DEEPL_API_KEY.";
+    }
+
+    if (error?.name === "QuotaExceededError" || status === 456) {
+        return "The DeepL API quota has been exceeded.";
+    }
+
+    if (error?.name === "TooManyRequestsError" || status === 429) {
+        return "DeepL is receiving too many requests. Please try again shortly.";
+    }
+
+    return "Translation failed due to an unexpected error. Please try again later.";
+}
+
 client.on("messageCreate", async (message) => {
     if (message.author.bot || message.webhookId) return;
     if (!message.guild) return;
@@ -260,15 +291,13 @@ client.on("messageCreate", async (message) => {
             },
         });
     } catch (error) {
-        console.error(
-            "Translation error:",
-            error,
-        );
+        console.error("Translation error:", error);
 
-        const warning =
-            await message.reply(
-                "Translation failed. Check the language code and try again.",
-            ).catch(() => null);
+        try {
+            await message.reply(getTranslationErrorMessage(error));
+        } catch (replyError) {
+            console.error("Could not send translation error reply:", replyError);
+        }
     }
 });
 
